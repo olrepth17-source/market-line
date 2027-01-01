@@ -10,14 +10,19 @@ name = "market-line-notify"
 main = "worker.js"
 compatibility_date = "2025-01-01"
 
-# 定時実行（cron はすべて UTC 表記。JST−9時間）。平日 08:00 / 11:40 / 15:00 / 18:00 JST。
+# 定時実行（cron はすべて UTC 表記。JST−9時間）。
+# どの cron でどのワークフローを起動するかは worker.js の CRON_JOBS で対応づけている。
+#   08:00 JST … market-line ＋ morning-brief
+#   11:40 / 15:00 / 18:00 JST … market-line
+#   16:00 JST … morning-brief
 # 注意: Cloudflare の曜日は 1=日曜〜7=土曜で、普通のcron（0=日曜）と違う。
 #       0 は無効値なので、曖昧さを避けて曜日名（SUN/MON...）で書いている。
 # GitHub の schedule と違い Cloudflare の Cron は時刻どおり正確に発火し、60日無活動で止まることもない。
 [triggers]
 crons = [
-  "0 23 * * SUN-THU", # 月〜金 08:00 JST（UTCでは前日の日〜木 23:00 にずれる）
-  "40 2 * * MON-FRI", # 月〜金 11:40 JST
-  "0 6 * * MON-FRI",  # 月〜金 15:00 JST
-  "0 9 * * MON-FRI",  # 月〜金 18:00 JST
+  "0 23 * * SUN-THU", # 月〜金 08:00 JST（UTCでは前日の日〜木 23:00 にずれる）… market-line + morning-brief
+  "40 2 * * MON-FRI", # 月〜金 11:40 JST … market-line
+  "0 6 * * MON-FRI",  # 月〜金 15:00 JST … market-line
+  "0 7 * * MON-FRI",  # 月〜金 16:00 JST … morning-brief
+  "0 9 * * MON-FRI",  # 月〜金 18:00 JST … market-line
 ]

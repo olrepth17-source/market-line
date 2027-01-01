@@ -105,13 +105,16 @@ Actions → `morning-market-line` → **Run workflow**。
 ```toml
 # wrangler.toml の [triggers] crons（＝ダッシュボードの Cron Triggers と同じ内容）
 # ※Cloudflareの曜日は 1=日曜〜7=土曜で普通のcron（0=日曜）と違う。曖昧さ回避で曜日名で書く。
-"0 23 * * SUN-THU"  # 08:00 JST（UTCでは前日の日〜木 23:00 にずれる）
-"40 2 * * MON-FRI"  # 11:40 JST
-"0 6 * * MON-FRI"   # 15:00 JST
-"0 9 * * MON-FRI"   # 18:00 JST
+"0 23 * * SUN-THU"  # 08:00 JST … market-line + morning-brief
+"40 2 * * MON-FRI"  # 11:40 JST … market-line
+"0 6 * * MON-FRI"   # 15:00 JST … market-line
+"0 7 * * MON-FRI"   # 16:00 JST … morning-brief
+"0 9 * * MON-FRI"   # 18:00 JST … market-line
 ```
 
-時刻を変えるときはJSTから9時間引いてUTCに直す（0時をまたぐ場合は曜日フィールドもずれる）。変更後は Worker を再デプロイ（または Cron Triggers を更新）する。GitHub Actions 側は `workflow_dispatch` で起動されるだけなので時刻設定は持たない。
+この Worker は market-line だけでなく **morning-brief の定時生成も同時に起動**する（どの cron でどのワークフローを叩くかは `worker.js` の `CRON_JOBS`）。そのため **`GITHUB_PAT` は market-line と morning-brief の両リポジトリに Actions: Read and write が必要**。morning-brief 側は `schedule` を廃止し `workflow_dispatch` で起動される。
+
+時刻を変えるときはJSTから9時間引いてUTCに直す（0時をまたぐ場合は曜日フィールドもずれる）。変更後は Worker を再デプロイ（または Cron Triggers を更新）する。
 
 ### 各回で新しくなる情報
 
@@ -154,10 +157,11 @@ GitHub → Settings → Developer settings → **Fine-grained personal access to
 | `GITHUB_REPO` | `ユーザー名/リポジトリ名` |
 | `WORKFLOW_FILE` | `morning-notify.yml` |
 
-4. **定時配信用の Cron Triggers を登録**（これが平日4回の自動配信の実体）：
-   Worker の Settings → Triggers → **Cron Triggers** → Add で、`wrangler.toml` と同じ4本を登録（UTC表記）：
-   `0 23 * * SUN-THU` / `40 2 * * MON-FRI` / `0 6 * * MON-FRI` / `0 9 * * MON-FRI`
+4. **定時配信用の Cron Triggers を登録**（これが平日の自動配信の実体）：
+   Worker の Settings → Triggers → **Cron Triggers** → Add で、`wrangler.toml` と同じ**5本**を登録（UTC表記）：
+   `0 23 * * SUN-THU` / `40 2 * * MON-FRI` / `0 6 * * MON-FRI` / `0 7 * * MON-FRI` / `0 9 * * MON-FRI`
    - ※Cloudflareの曜日は 1=日曜〜7=土曜（普通のcronと違う。0は無効）。曖昧さ回避で曜日名で書いている。
+   - `0 7 * * MON-FRI`(16:00 JST)は morning-brief 用。PATは market-line と morning-brief の両方に Actions:R/W が要る。
    - コマンドラインで `wrangler deploy` する場合は `wrangler.toml` の `[triggers]` が自動反映されるので手動登録は不要。
 
 ### c. LINE側にWebhookを設定

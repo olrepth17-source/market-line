@@ -28,10 +28,10 @@ async function verifySignature(secret, body, signature) {
   return expected === signature;
 }
 
-async function dispatchWorkflow(env) {
-  const url =
-    `https://api.github.com/repos/${env.GITHUB_REPO}` +
-    `/actions/workflows/${env.WORKFLOW_FILE}/dispatches`;
+// 任意のリポジトリ/ワークフローを workflow_dispatch で起動する。
+// 使う全リポジトリに対し GITHUB_PAT が Actions: Read and write を持っている必要がある。
+async function dispatchRepo(repo, file, env) {
+  const url = `https://api.github.com/repos/${repo}/actions/workflows/${file}/dispatches`;
   const r = await fetch(url, {
     method: "POST",
     headers: {
@@ -44,6 +44,25 @@ async function dispatchWorkflow(env) {
   });
   return r.status === 204 ? null : `${r.status} ${await r.text()}`;
 }
+
+// LINEの「取得」などオンデマンド起動は従来どおり market-line を叩く。
+async function dispatchWorkflow(env) {
+  return dispatchRepo(env.GITHUB_REPO, env.WORKFLOW_FILE, env);
+}
+
+// 定時実行の割り当て: cron(UTC, wrangler.toml / Cron Triggers と完全一致)→ 起動する [repo, ファイル] 群。
+// これで market-line と morning-brief の両方を1つのWorkerから定時起動し、GitHubの schedule を廃止できる
+// （schedule を持たないワークフローは60日無活動で自動停止しない）。
+const CRON_JOBS = {
+  "0 23 * * SUN-THU": [                                      // 08:00 JST
+    ["olrepth17-source/market-line", "morning-notify.yml"],
+    ["olrepth17-source/morning-brief", "morning-brief.yml"],
+  ],
+  "40 2 * * MON-FRI": [["olrepth17-source/market-line", "morning-notify.yml"]], // 11:40 JST
+  "0 6 * * MON-FRI":  [["olrepth17-source/market-line", "morning-notify.yml"]], // 15:00 JST
+  "0 7 * * MON-FRI":  [["olrepth17-source/morning-brief", "morning-brief.yml"]],// 16:00 JST
+  "0 9 * * MON-FRI":  [["olrepth17-source/market-line", "morning-notify.yml"]], // 18:00 JST
+};
 
 async function reply(env, replyToken, text) {
   // Reply APIは無料枠の通数を消費しない
@@ -59,10 +78,11 @@ async function reply(env, replyToken, text) {
 
 export default {
   // 定時実行（wrangler.toml の [triggers] crons / もしくはダッシュボードの Cron Triggers）。
-  // 混雑で遅延・停止する GitHub の schedule の代わり。やることは「取得」コマンドと同じで、
-  // GitHub Actions を起動するだけ（撮影とLINE送信はActions側が従来どおり行う）。
+  // 混雑で遅延・停止する GitHub の schedule の代わり。発火した cron に割り当てた workflow を起動するだけ
+  // （撮影・生成・LINE送信はActions側が従来どおり行う）。未知の cron なら安全側で market-line を起動。
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(dispatchWorkflow(env));
+    const jobs = CRON_JOBS[event.cron] || [[env.GITHUB_REPO, env.WORKFLOW_FILE]];
+    ctx.waitUntil(Promise.all(jobs.map(([repo, file]) => dispatchRepo(repo, file, env))));
   },
 
   async fetch(request, env) {
