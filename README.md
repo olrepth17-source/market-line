@@ -104,10 +104,11 @@ Actions → `morning-market-line` → **Run workflow**。
 
 ```toml
 # wrangler.toml の [triggers] crons（＝ダッシュボードの Cron Triggers と同じ内容）
-"0 23 * * 0-4"  # 08:00 JST（UTCでは前日23時なので曜日が0-4にずれる）
-"40 2 * * 1-5"  # 11:40 JST
-"0 6 * * 1-5"   # 15:00 JST
-"0 9 * * 1-5"   # 18:00 JST
+# ※Cloudflareの曜日は 1=日曜〜7=土曜で普通のcron（0=日曜）と違う。曖昧さ回避で曜日名で書く。
+"0 23 * * SUN-THU"  # 08:00 JST（UTCでは前日の日〜木 23:00 にずれる）
+"40 2 * * MON-FRI"  # 11:40 JST
+"0 6 * * MON-FRI"   # 15:00 JST
+"0 9 * * MON-FRI"   # 18:00 JST
 ```
 
 時刻を変えるときはJSTから9時間引いてUTCに直す（0時をまたぐ場合は曜日フィールドもずれる）。変更後は Worker を再デプロイ（または Cron Triggers を更新）する。GitHub Actions 側は `workflow_dispatch` で起動されるだけなので時刻設定は持たない。
@@ -155,7 +156,8 @@ GitHub → Settings → Developer settings → **Fine-grained personal access to
 
 4. **定時配信用の Cron Triggers を登録**（これが平日4回の自動配信の実体）：
    Worker の Settings → Triggers → **Cron Triggers** → Add で、`wrangler.toml` と同じ4本を登録（UTC表記）：
-   `0 23 * * 0-4` / `40 2 * * 1-5` / `0 6 * * 1-5` / `0 9 * * 1-5`
+   `0 23 * * SUN-THU` / `40 2 * * MON-FRI` / `0 6 * * MON-FRI` / `0 9 * * MON-FRI`
+   - ※Cloudflareの曜日は 1=日曜〜7=土曜（普通のcronと違う。0は無効）。曖昧さ回避で曜日名で書いている。
    - コマンドラインで `wrangler deploy` する場合は `wrangler.toml` の `[triggers]` が自動反映されるので手動登録は不要。
 
 ### c. LINE側にWebhookを設定
