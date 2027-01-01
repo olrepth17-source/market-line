@@ -58,6 +58,13 @@ async function reply(env, replyToken, text) {
 }
 
 export default {
+  // 定時実行（wrangler.toml の [triggers] crons / もしくはダッシュボードの Cron Triggers）。
+  // 混雑で遅延・停止する GitHub の schedule の代わり。やることは「取得」コマンドと同じで、
+  // GitHub Actions を起動するだけ（撮影とLINE送信はActions側が従来どおり行う）。
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(dispatchWorkflow(env));
+  },
+
   async fetch(request, env) {
     // LINE Developersの「検証」ボタンはGET/POST両方来るので、署名不一致以外は200を返す
     if (request.method !== "POST") return new Response("ok");

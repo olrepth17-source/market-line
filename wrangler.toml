@@ -1,0 +1,23 @@
+# Cloudflare Worker 設定。
+# wrangler で deploy する場合に使う。ダッシュボードに worker.js を貼って運用する場合は、
+# 下の crons と同じ内容を「Worker → Settings → Triggers → Cron Triggers」で登録すればよい
+# （その場合このファイルは無くても動く＝スケジュールの控えとして置いてある）。
+#
+# name は既存の（LINE Webhookを受けている）Worker と同じ名前にすること。
+# 別名にすると別Workerが作られ、LINEのWebhook URLとSecretがそちらに無くて動かない。
+
+name = "market-line-notify"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+# 定時実行（cron はすべて UTC 表記。JST−9時間）。
+# 平日 08:00 / 11:40 / 15:00 / 18:00 JST。
+# GitHub の schedule と違い Cloudflare の Cron は時刻どおり正確に発火し、
+# 60日無活動で止まることもない。
+[triggers]
+crons = [
+  "0 23 * * 0-4", # 月〜金 08:00 JST（UTCでは前日23時なので曜日は日〜木=0-4）
+  "40 2 * * 1-5", # 月〜金 11:40 JST
+  "0 6 * * 1-5",  # 月〜金 15:00 JST
+  "0 9 * * 1-5",  # 月〜金 18:00 JST
+]

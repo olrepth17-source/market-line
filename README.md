@@ -100,16 +100,17 @@ Actions → `morning-market-line` → **Run workflow**。
 
 ## 配信時刻
 
-平日 **8:00 / 11:40 / 15:00 / 18:00 JST** の4回。cron はUTC表記なので9時間引いた値になっている：
+平日 **8:00 / 11:40 / 15:00 / 18:00 JST** の4回。**定時起動は Cloudflare Worker の Cron Trigger が担当**する（GitHub の `schedule` は廃止。理由は「注意点」参照）。cron はUTC表記なので9時間引いた値になっている：
 
-```yaml
-- cron: "0 23 * * 0-4"  # 08:00 JST（UTCでは前日23時なので曜日が0-4にずれる）
-- cron: "40 2 * * 1-5"  # 11:40 JST
-- cron: "0 6 * * 1-5"   # 15:00 JST
-- cron: "0 9 * * 1-5"   # 18:00 JST
+```toml
+# wrangler.toml の [triggers] crons（＝ダッシュボードの Cron Triggers と同じ内容）
+"0 23 * * 0-4"  # 08:00 JST（UTCでは前日23時なので曜日が0-4にずれる）
+"40 2 * * 1-5"  # 11:40 JST
+"0 6 * * 1-5"   # 15:00 JST
+"0 9 * * 1-5"   # 18:00 JST
 ```
 
-時刻を変えるときはJSTから9時間引いてUTCに直す。0時をまたぐ場合は曜日フィールドもずれる。
+時刻を変えるときはJSTから9時間引いてUTCに直す（0時をまたぐ場合は曜日フィールドもずれる）。変更後は Worker を再デプロイ（または Cron Triggers を更新）する。GitHub Actions 側は `workflow_dispatch` で起動されるだけなので時刻設定は持たない。
 
 ### 各回で新しくなる情報
 
@@ -121,13 +122,14 @@ Actions → `morning-market-line` → **Run workflow**。
 
 ---
 
-## LINEから「取得」で手動実行する（任意）
+## Cloudflare Worker（定時配信＋LINE「取得」）
 
-LINEで `取得`（または `更新` / `test`）と送ると、その場でワークフローが走って最新の通知が届く。
-仕組みは：LINEのWebhook → Cloudflare Workers（無料）→ GitHub Actions起動。
+定時配信の心臓部。Worker の **Cron Trigger** が平日4回 GitHub Actions を起動する。
+さらに同じ Worker が LINE の Webhook も受けるので、LINEで `取得`（または `更新` / `test`）と
+送れば、その場でワークフローが走って最新の通知が届く（仕組み：LINE Webhook → Worker → Actions起動）。
 
-なお、**Webhookを組まなくても** GitHubのActionsタブ（スマホならGitHubアプリ）の
-「Run workflow」ボタンで同じことはできる。LINEから完結させたい場合のみ以下を設定する。
+定時配信を使う以上 Worker は必須。以下を設定する
+（手動実行だけでよければ、GitHubのActionsタブ／GitHubアプリの「Run workflow」ボタンでも代用はできる）。
 
 ### a. GitHubのトークンを作る
 
@@ -150,6 +152,11 @@ GitHub → Settings → Developer settings → **Fine-grained personal access to
 | `GITHUB_PAT` | 手順aのトークン |
 | `GITHUB_REPO` | `ユーザー名/リポジトリ名` |
 | `WORKFLOW_FILE` | `morning-notify.yml` |
+
+4. **定時配信用の Cron Triggers を登録**（これが平日4回の自動配信の実体）：
+   Worker の Settings → Triggers → **Cron Triggers** → Add で、`wrangler.toml` と同じ4本を登録（UTC表記）：
+   `0 23 * * 0-4` / `40 2 * * 1-5` / `0 6 * * 1-5` / `0 9 * * 1-5`
+   - コマンドラインで `wrangler deploy` する場合は `wrangler.toml` の `[triggers]` が自動反映されるので手動登録は不要。
 
 ### c. LINE側にWebhookを設定
 
@@ -174,9 +181,11 @@ LINE Developers ［Messaging API設定］タブで：
   1回の配信で1通。**1日4回 × 平日 ≒ 月88通**で、無料枠200通の範囲内。
   もしカウントがメッセージ単位（1回2通）に変わっても月176通で枠内だが、配信回数を増やす余地はなくなる。
   実際の消費は LINE Official Account Manager のダッシュボードで確認できる
-- **cronのずれ**：GitHub Actions の定時実行は数分〜30分ほど遅れることがあり、混雑時は飛ぶこともある
-- **60日ルール**：リポジトリに60日間コミットが無いとスケジュールが自動停止する。
-  この構成は毎回 `snapshot` ブランチへpushするので通常は該当しないが、停止メールが来たらActionsから再有効化する
+- **定時の正確さ**：定時起動は Cloudflare の Cron Trigger なので時刻どおりに発火する。
+  発火後、GitHub Actions の起動とブラウザ準備に数分かかるため、実際に届くのは定刻の数分後
+- **60日ルール**：GitHub の `schedule` を廃止したので、60日無活動による自動停止は**起きない**
+  （`workflow_dispatch` だけのワークフローは自動停止の対象外）。
+  代わりに Worker の `GITHUB_PAT` の**有効期限切れ**に注意（切れると発火しても起動に失敗する。無期限か長めに）
 - **F&Gの取得元**：CNNの非公開エンドポイント。仕様変更で落ちる可能性がある。
   落ちてもF&G欄が「取得失敗」になるだけで、日経VIと画像は届く
 - **画像の扱い**：`nikkei225jp.com` は Stockbrain Ltd. の著作物。自分1人への配信という私的利用の範囲に留め、

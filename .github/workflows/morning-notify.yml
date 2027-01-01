@@ -2,16 +2,9 @@
 name: market-line-notify
 
 on:
-  # ▼ Cloudflare Workerの定時起動（Cron Trigger）を使う場合は、この schedule ブロックを
-  #   まるごと削除すること。両方生きていると二重に届く。
-  #   GitHub側のcronは混雑時に数十分〜数時間遅れる（公式に「遅延する／混雑時は破棄されることがある」と明記）。
-  #   毎時00分は最も混むため、ここでは3分前倒しの半端な分に置いて遅延を減らしている。
-  schedule:
-    # UTC表記（JST−9時間）
-    - cron: "57 22 * * 0-4" # 月〜金 07:57 JST（UTCでは前日なので曜日は0-4）
-    - cron: "37 2 * * 1-5"  # 月〜金 11:37 JST
-    - cron: "57 5 * * 1-5"  # 月〜金 14:57 JST
-    - cron: "57 8 * * 1-5"  # 月〜金 17:57 JST
+  # 定時実行は Cloudflare Worker の Cron Trigger から workflow_dispatch で起動する
+  # （GitHub の schedule は混雑で遅延・まれに飛ぶうえ、60日無活動で自動停止するため廃止した）。
+  # スケジュールの実体は market-line リポジトリの wrangler.toml / Worker の Cron Triggers 側にある。
   workflow_dispatch:
     inputs:
       skip_image:
